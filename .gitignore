@@ -1,0 +1,24 @@
+# dépendances
+node_modules
+
+# next.js
+.next
+out
+next-env.d.ts
+
+# environnement (ne jamais versionner les secrets)
+.env
+.env*.local
+
+# divers
+*.log
+.DS_Store
+.vercel
+*.tsbuildinfo
+coverage
+
+# archive de démonstration générée localement
+public/telecharger/
+
+# secrets locaux (.env.local, .env*)
+.env*.local

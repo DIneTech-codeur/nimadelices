@@ -1,0 +1,58 @@
+{
+  "name": "Nima Délices - Gestion",
+  "short_name": "Nima Délices",
+  "description": "Application de gestion de Nima Délices : cuisine, serveur et espace patron.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#fbfbf3",
+  "theme_color": "#2a2521",
+  "categories": ["business", "food", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Espace patron",
+      "short_name": "Patron",
+      "description": "Gérer le menu, les tables et les statistiques",
+      "url": "/admin",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Écran cuisine",
+      "short_name": "Cuisine",
+      "description": "Suivre les commandes en direct",
+      "url": "/cuisine",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Espace serveur",
+      "short_name": "Serveur",
+      "description": "Servir les plats prêts et encaisser le cash",
+      "url": "/serveur",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
