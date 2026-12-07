@@ -167,6 +167,16 @@ export const commandes = pgTable(
     /** Le client a confirmé avoir reçu sa commande : son suivi est clôturé. */
     recueLe: timestamp("recue_le", { withTimezone: true }),
     referencePaiement: text("reference_paiement"),
+    /** Suppression avec trace : la commande n'est jamais effacée, elle est marquée supprimée. */
+    supprimeeLe: timestamp("supprimee_le", { withTimezone: true }),
+    /** Motif saisi au moment de la suppression. */
+    motifSuppression: text("motif_suppression"),
+    /** Membre de l'équipe qui a supprimé la commande. */
+    supprimePar: integer("supprime_par").references(() => utilisateurs.id, { onDelete: "set null" }),
+    /** Cuisinier qui a pris en charge la préparation. */
+    preparePar: integer("prepare_par").references(() => utilisateurs.id, { onDelete: "set null" }),
+    /** Serveur qui a servi la commande. */
+    serviPar: integer("servi_par").references(() => utilisateurs.id, { onDelete: "set null" }),
     creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
     misAJourLe: timestamp("mis_a_jour_le", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -201,8 +211,10 @@ export const utilisateurs = pgTable(
       .references(() => restaurants.id, { onDelete: "cascade" }),
     role: roleUtilisateurEnum("role").notNull(),
     identifiant: text("identifiant").notNull(),
-    /** Mot de passe (patron) ou code d'accès (cuisine), haché avec bcrypt. */
+    /** Mot de passe (patron) ou code d'accès (cuisine, serveur), haché avec bcrypt. */
     codeHash: text("code_hash").notNull(),
+    /** Compte désactivé : ne peut plus se connecter, mais reste lié à l'historique des commandes. */
+    actif: boolean("actif").notNull().default(true),
     creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("utilisateurs_restaurant_identifiant_idx").on(t.restaurantId, t.identifiant)],
