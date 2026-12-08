@@ -24,6 +24,9 @@ export type CommandeDto = {
   estSimulee: boolean;
   /** Le client a confirmé avoir reçu sa commande. */
   recueParClient: boolean;
+  /** Membre de l'équipe qui a préparé / servi : renseigné uniquement pour le personnel, jamais pour le client. */
+  preparePar?: string | null;
+  serviPar?: string | null;
   /** Dates ISO (sérialisables en JSON). */
   creeLe: string;
   misAJourLe: string;

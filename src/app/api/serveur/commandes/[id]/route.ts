@@ -32,7 +32,7 @@ export async function PATCH(requete: Request, { params }: { params: Promise<{ id
 
     const commande =
       analyse.data.action === "statut"
-        ? await changerStatutCommande(acces.restaurant.id, commandeId, analyse.data.statut, role)
+        ? await changerStatutCommande(acces.restaurant.id, commandeId, analyse.data.statut, role, acces.session.uid)
         : await encaisserCash(acces.restaurant.id, commandeId, role);
 
     return Response.json(commande);

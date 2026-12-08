@@ -4,7 +4,7 @@
  */
 import { and, asc, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { commandes, lignesCommande, type Commande } from "@/db/schema";
+import { commandes, lignesCommande, utilisateurs, type Commande } from "@/db/schema";
 import { ErreurHttp } from "@/lib/erreurs";
 import type { CommandeDto } from "@/lib/types";
 import {
@@ -16,9 +16,38 @@ import {
 } from "./permissions";
 import { erreurAvantPreparation, peutEncaisserCash, transitionAutorisee, type ModePaiement, type StatutCommande } from "./statuts";
 
-/** Attache les lignes à une liste de commandes et renvoie des DTO sérialisables. */
-export async function attacherLignes(liste: Commande[]): Promise<CommandeDto[]> {
+/** Nom affiché d'un membre de l'équipe (les identifiants sont stockés en minuscules). */
+function libelleMembre(identifiant: string, role: string): string {
+  if (role === "patron") return "Patron";
+  if (identifiant === role) return "Code commun";
+  return identifiant.replace(/(^|[ '-])(\p{L})/gu, (_m, sep: string, lettre: string) => sep + lettre.toUpperCase());
+}
+
+/** Noms des membres cités dans une liste de commandes (préparé par, servi par). */
+async function nomsEquipe(liste: Commande[]): Promise<Map<number, string>> {
+  const ids = new Set<number>();
+  for (const c of liste) {
+    if (c.preparePar) ids.add(c.preparePar);
+    if (c.serviPar) ids.add(c.serviPar);
+  }
+  const noms = new Map<number, string>();
+  if (ids.size === 0) return noms;
+  const membres = await db
+    .select({ id: utilisateurs.id, identifiant: utilisateurs.identifiant, role: utilisateurs.role })
+    .from(utilisateurs)
+    .where(inArray(utilisateurs.id, [...ids]));
+  for (const m of membres) noms.set(m.id, libelleMembre(m.identifiant, m.role));
+  return noms;
+}
+
+/**
+ * Attache les lignes à une liste de commandes et renvoie des DTO sérialisables.
+ * `avecEquipe` ajoute « préparé par » et « servi par » : réservé aux vues du personnel,
+ * jamais au suivi client.
+ */
+export async function attacherLignes(liste: Commande[], avecEquipe = false): Promise<CommandeDto[]> {
   if (liste.length === 0) return [];
+  const noms = avecEquipe ? await nomsEquipe(liste) : null;
   const lignes = await db
     .select()
     .from(lignesCommande)
@@ -52,6 +81,12 @@ export async function attacherLignes(liste: Commande[]): Promise<CommandeDto[]> 
     note: c.note,
     referencePaiement: c.referencePaiement,
     estSimulee: c.estSimulee,
+    ...(noms
+      ? {
+          preparePar: c.preparePar ? (noms.get(c.preparePar) ?? null) : null,
+          serviPar: c.serviPar ? (noms.get(c.serviPar) ?? null) : null,
+        }
+      : {}),
     creeLe: c.creeLe.toISOString(),
     misAJourLe: c.misAJourLe.toISOString(),
     lignes: parCommande.get(c.id) ?? [],
@@ -123,6 +158,8 @@ export async function changerStatutCommande(
   commandeId: number,
   statut: StatutCommande,
   role: RoleActeur,
+  /** Compte qui fait le changement : enregistré comme « préparé par » ou « servi par ». */
+  utilisateurId?: number,
 ): Promise<CommandeDto> {
   if (!roleAutoriseStatut(role, statut)) throw new ErreurHttp(403, messageRefusStatut(role, statut));
 
@@ -133,9 +170,16 @@ export async function changerStatutCommande(
   const erreurPaiement = erreurAvantPreparation(commande, statut);
   if (erreurPaiement) throw new ErreurHttp(409, erreurPaiement);
 
+  // Qui a fait quoi : celui qui lance la préparation (ou, à défaut, qui la déclare prête) puis celui qui sert.
+  const acteur: { preparePar?: number; serviPar?: number } = {};
+  if (utilisateurId) {
+    if (statut === "en_preparation" || (statut === "prete" && !commande.preparePar)) acteur.preparePar = utilisateurId;
+    if (statut === "servie") acteur.serviPar = utilisateurId;
+  }
+
   const [maj] = await db
     .update(commandes)
-    .set({ statut, misAJourLe: new Date() })
+    .set({ statut, ...acteur, misAJourLe: new Date() })
     .where(
       and(
         eq(commandes.id, commandeId),
@@ -282,7 +326,7 @@ export async function rechercherCommandes(restaurantId: number, f: FiltresComman
     .offset((f.page - 1) * f.parPage);
 
   return {
-    commandes: await attacherLignes(liste.slice(0, f.parPage)),
+    commandes: await attacherLignes(liste.slice(0, f.parPage), true),
     total: agregat?.total ?? 0,
     chiffreAffaires: agregat?.chiffreAffaires ?? 0,
     pageSuivante: liste.length > f.parPage,

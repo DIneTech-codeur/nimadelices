@@ -40,7 +40,7 @@ export async function PATCH(requete: Request, { params }: { params: Promise<{ id
       throw new ErreurHttp(400, "L'encaissement se fait depuis l'espace serveur.");
     }
 
-    const commande = await changerStatutCommande(acces.restaurant.id, commandeId, analyse.data.statut, role);
+    const commande = await changerStatutCommande(acces.restaurant.id, commandeId, analyse.data.statut, role, acces.session.uid);
     return Response.json(commande);
   } catch (erreur) {
     return reponseErreur(erreur);

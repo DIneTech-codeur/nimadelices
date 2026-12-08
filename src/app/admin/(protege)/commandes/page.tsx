@@ -192,6 +192,21 @@ export default async function PageCommandes({ searchParams }: { searchParams: Pr
                 </ul>
                 {c.note && <p className="mt-3 rounded-lg bg-ambre-clair px-3 py-2 text-sm">Remarque du client : {c.note}</p>}
                 <p className="mt-3 text-xs text-encre-doux">{pluriel(c.lignes.reduce((s, l) => s + l.quantite, 0), "article")}</p>
+                {(c.preparePar || c.serviPar) && (
+                  <p className="mt-2 text-xs text-encre-doux">
+                    {c.preparePar && (
+                      <>
+                        Préparée par <b>{c.preparePar}</b>
+                      </>
+                    )}
+                    {c.preparePar && c.serviPar && " · "}
+                    {c.serviPar && (
+                      <>
+                        Servie par <b>{c.serviPar}</b>
+                      </>
+                    )}
+                  </p>
+                )}
 
                 {attentePaiement(c) && (
                   <p className="mt-3 rounded-lg bg-beige px-3 py-2 text-sm text-encre-doux ring-1 ring-beige-fonce">

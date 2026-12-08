@@ -303,13 +303,13 @@ function urlRetour(formData: FormData, defaut: string): string {
 }
 
 export async function changerStatutAdmin(formData: FormData): Promise<void> {
-  const { restaurant } = await exigerAdmin();
+  const { restaurant, session } = await exigerAdmin();
   const statut = z.enum(STATUTS_COMMANDE).safeParse(formData.get("statut"));
   const destination = urlRetour(formData, "/admin/commandes");
   if (!statut.success) redirect(destination);
   let refus: string | null = null;
   try {
-    await changerStatutCommande(restaurant.id, lireId(formData), statut.data, "patron");
+    await changerStatutCommande(restaurant.id, lireId(formData), statut.data, "patron", session.uid);
   } catch (e) {
     if (!(e instanceof ErreurHttp)) throw e;
     refus = e.message;
