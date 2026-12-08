@@ -15,10 +15,12 @@ export async function connexionCuisine(formData: FormData): Promise<void> {
   const echec: (message: string) => never = (message) =>
     redirect(`/cuisine?${slug ? `r=${encodeURIComponent(slug)}&` : ""}erreur=${encodeURIComponent(message)}`);
 
+  // Prénom du membre de l'équipe (facultatif : vide = ancien compte commun).
+  const prenom = String(formData.get("prenom") ?? "").trim().slice(0, 30);
   const secret = String(formData.get("secret") ?? "").trim();
   if (secret.length < 4 || secret.length > 12) echec("Entrez le code (4 chiffres minimum).");
 
-  const resultat = await authentifier({ role: "cuisine", slug, secret });
+  const resultat = await authentifier({ role: "cuisine", slug, identifiant: prenom || undefined, secret });
   if (!resultat.ok) echec(resultat.message);
 
   try {

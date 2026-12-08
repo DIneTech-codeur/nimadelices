@@ -6,8 +6,8 @@
  * d'URL : un patron ne peut donc pas viser un autre restaurant.
  *
  * En plus de la signature du jeton, on vérifie que l'utilisateur existe
- * TOUJOURS en base, avec le même identifiant, le même restaurant et le même
- * rôle : un compte supprimé ou rétrogradé perd immédiatement son accès.
+ * TOUJOURS en base, qu'il est actif, avec le même restaurant et le même
+ * rôle : un compte supprimé, désactivé ou rétrogradé perd immédiatement son accès.
  */
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -48,6 +48,7 @@ async function utilisateurToujoursValide(session: SessionData, role: Role): Prom
         eq(utilisateurs.restaurantId, session.rid),
         // Le patron peut ouvrir la cuisine et le serveur : on accepte son rôle d'origine.
         eq(utilisateurs.role, session.role),
+        eq(utilisateurs.actif, true),
       ),
     )
     .limit(1);

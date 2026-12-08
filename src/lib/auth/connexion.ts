@@ -1,6 +1,12 @@
 /**
- * Vérification des identifiants (patron : identifiant + mot de passe, cuisine : code).
- * Partagée par les deux actions de connexion. Les secrets sont comparés avec bcrypt.
+ * Vérification des identifiants (patron : identifiant + mot de passe ;
+ * cuisine et serveur : prénom + code personnel).
+ * Partagée par les trois actions de connexion. Les secrets sont comparés avec bcrypt.
+ *
+ * Compatibilité : pour la cuisine et le serveur, un prénom vide désigne l'ancien
+ * compte commun (identifiant « cuisine » ou « serveur »), donc les tablettes qui
+ * se connectent avec le code seul continuent de fonctionner.
+ * Un compte désactivé (`actif = false`) ne peut plus se connecter.
  */
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -26,6 +32,10 @@ export async function authentifier(params: {
   const restaurant = await getRestaurantParSlug(cible);
   if (!restaurant) return { ok: false, message: "Restaurant introuvable." };
 
+  // Patron : identifiant tel que saisi. Cuisine et serveur : prénom en minuscules, sinon compte commun.
+  const identifiant =
+    params.role === "patron" ? params.identifiant : params.identifiant?.trim().toLowerCase() || params.role;
+
   // Anti force brute : 10 essais / minute par restaurant et par espace.
   if (!autoriserRequete(`login:${params.role}:${restaurant.slug}`, 10, 60_000)) {
     return { ok: false, message: "Trop d'essais. Patientez une minute." };
@@ -38,7 +48,8 @@ export async function authentifier(params: {
       and(
         eq(utilisateurs.restaurantId, restaurant.id),
         eq(utilisateurs.role, params.role),
-        params.identifiant ? eq(utilisateurs.identifiant, params.identifiant) : undefined,
+        eq(utilisateurs.actif, true),
+        identifiant ? eq(utilisateurs.identifiant, identifiant) : undefined,
       ),
     )
     .limit(1);
@@ -46,7 +57,8 @@ export async function authentifier(params: {
   if (!utilisateur || !(await verifierSecret(params.secret, utilisateur.codeHash))) {
     return {
       ok: false,
-      message: params.role === "patron" ? "Identifiant ou mot de passe incorrect." : "Code incorrect.",
+      message:
+        params.role === "patron" ? "Identifiant ou mot de passe incorrect." : "Prénom ou code incorrect.",
     };
   }
   return { ok: true, utilisateur, restaurant };

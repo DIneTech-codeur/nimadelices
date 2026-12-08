@@ -48,21 +48,34 @@ export function FormulaireAcces({ role, action, erreur, restaurant }: Props) {
               </label>
             </>
           ) : (
-            <label className="mt-5 block">
-              <span className="etiquette">Code d&apos;accès</span>
-              <input
-                name="secret"
-                type="password"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                required
-                minLength={4}
-                maxLength={12}
-                className="champ text-center text-2xl tracking-[0.5em]"
-                placeholder="••••"
-                autoFocus
-              />
-            </label>
+            <>
+              <label className="mt-5 block">
+                <span className="etiquette">Prénom</span>
+                <input
+                  name="prenom"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  maxLength={30}
+                  className="champ"
+                  placeholder="ex : Awa"
+                  autoFocus
+                />
+              </label>
+              <label className="mt-4 block">
+                <span className="etiquette">Code d&apos;accès</span>
+                <input
+                  name="secret"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  minLength={4}
+                  maxLength={12}
+                  className="champ text-center text-2xl tracking-[0.5em]"
+                  placeholder="••••"
+                />
+              </label>
+            </>
           )}
 
           {erreur && (
