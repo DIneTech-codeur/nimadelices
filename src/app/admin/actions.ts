@@ -6,7 +6,7 @@
  * session signée (jamais d'un champ de formulaire) et toutes les requêtes
  * filtrent sur `restaurantId` - un patron ne peut pas toucher un autre restaurant.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -343,14 +343,14 @@ export async function changerCodeServeur(formData: FormData): Promise<void> {
   const [existant] = await db
     .select({ id: utilisateurs.id })
     .from(utilisateurs)
-    .where(and(eq(utilisateurs.restaurantId, restaurant.id), eq(utilisateurs.role, "serveur")))
+    .where(and(eq(utilisateurs.restaurantId, restaurant.id), eq(utilisateurs.role, "serveur"), eq(utilisateurs.identifiant, "serveur")))
     .limit(1);
   if (existant) {
     await db.update(utilisateurs).set({ codeHash }).where(eq(utilisateurs.id, existant.id));
   } else {
     await db.insert(utilisateurs).values({ restaurantId: restaurant.id, role: "serveur", identifiant: "serveur", codeHash });
   }
-  retour("parametres", "Code serveur mis à jour. Les appareils connectés restent connectés.");
+  retour("parametres", "Code commun serveur mis à jour. Les appareils connectés restent connectés.");
 }
 
 export async function changerCodeCuisine(formData: FormData): Promise<void> {
@@ -362,14 +362,82 @@ export async function changerCodeCuisine(formData: FormData): Promise<void> {
   const [existant] = await db
     .select({ id: utilisateurs.id })
     .from(utilisateurs)
-    .where(and(eq(utilisateurs.restaurantId, restaurant.id), eq(utilisateurs.role, "cuisine")))
+    .where(and(eq(utilisateurs.restaurantId, restaurant.id), eq(utilisateurs.role, "cuisine"), eq(utilisateurs.identifiant, "cuisine")))
     .limit(1);
   if (existant) {
     await db.update(utilisateurs).set({ codeHash }).where(eq(utilisateurs.id, existant.id));
   } else {
     await db.insert(utilisateurs).values({ restaurantId: restaurant.id, role: "cuisine", identifiant: "cuisine", codeHash });
   }
-  retour("parametres", "Code cuisine mis à jour. Les tablettes déjà connectées restent connectées.");
+  retour("parametres", "Code commun cuisine mis à jour. Les tablettes déjà connectées restent connectées.");
+}
+
+/* ------------------------- Équipe (cuisiniers et serveurs) ------------------------- */
+
+const ROLES_EQUIPE = ["cuisine", "serveur"] as const;
+/** Identifiants réservés : « cuisine » et « serveur » désignent les comptes communs, « patron » le patron. */
+const IDENTIFIANTS_RESERVES = ["patron", "cuisine", "serveur"];
+
+/** Ajoute un cuisinier ou un serveur avec son prénom et son code personnel. */
+export async function creerMembreEquipe(formData: FormData): Promise<void> {
+  const { restaurant } = await exigerAdmin();
+  const role = String(formData.get("role") ?? "");
+  if (role !== "cuisine" && role !== "serveur") retour("parametres", "Choisissez cuisine ou serveur.", true);
+
+  // Le prénom sert d'identifiant : minuscules, espaces simples (la connexion applique la même règle).
+  const prenom = String(formData.get("prenom") ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (prenom.length < 2 || prenom.length > 30 || !/^\p{L}[\p{L}' -]*$/u.test(prenom)) {
+    retour("parametres", "Le prénom doit faire 2 à 30 lettres (sans chiffres).", true);
+  }
+  if (IDENTIFIANTS_RESERVES.includes(prenom)) retour("parametres", "Ce prénom est réservé, choisissez-en un autre.", true);
+
+  const code = String(formData.get("code") ?? "").trim();
+  if (!/^\d{4,12}$/.test(code)) retour("parametres", "Le code doit contenir 4 à 12 chiffres.", true);
+
+  const [existant] = await db
+    .select({ id: utilisateurs.id })
+    .from(utilisateurs)
+    .where(and(eq(utilisateurs.restaurantId, restaurant.id), eq(utilisateurs.identifiant, prenom)))
+    .limit(1);
+  if (existant) retour("parametres", "Ce prénom existe déjà. Ajoutez une initiale (ex : Awa K).", true);
+
+  const codeHash = await hacher(code);
+  try {
+    await db.insert(utilisateurs).values({ restaurantId: restaurant.id, role, identifiant: prenom, codeHash });
+  } catch {
+    retour("parametres", "Impossible d'ajouter ce membre (prénom déjà utilisé ?).", true);
+  }
+  retour("parametres", `Membre ajouté à l'équipe ${role === "cuisine" ? "cuisine" : "serveur"}.`);
+}
+
+/** Cherche un membre de l'équipe (cuisine ou serveur) du restaurant du patron. */
+async function membreEquipe(restaurantId: number, id: number) {
+  const [membre] = await db
+    .select()
+    .from(utilisateurs)
+    .where(and(eq(utilisateurs.id, id), eq(utilisateurs.restaurantId, restaurantId), inArray(utilisateurs.role, [...ROLES_EQUIPE])))
+    .limit(1);
+  return membre ?? null;
+}
+
+/** Change le code personnel d'un membre de l'équipe. */
+export async function changerCodeMembre(formData: FormData): Promise<void> {
+  const { restaurant } = await exigerAdmin();
+  const code = String(formData.get("code") ?? "").trim();
+  if (!/^\d{4,12}$/.test(code)) retour("parametres", "Le code doit contenir 4 à 12 chiffres.", true);
+  const membre = await membreEquipe(restaurant.id, lireId(formData));
+  if (!membre) retour("parametres", "Membre introuvable.", true);
+  await db.update(utilisateurs).set({ codeHash: await hacher(code) }).where(eq(utilisateurs.id, membre.id));
+  retour("parametres", "Code mis à jour.");
+}
+
+/** Désactive ou réactive un membre : un compte désactivé ne peut plus entrer, son historique reste. */
+export async function basculerMembre(formData: FormData): Promise<void> {
+  const { restaurant } = await exigerAdmin();
+  const membre = await membreEquipe(restaurant.id, lireId(formData));
+  if (!membre) retour("parametres", "Membre introuvable.", true);
+  await db.update(utilisateurs).set({ actif: !membre.actif }).where(eq(utilisateurs.id, membre.id));
+  retour("parametres", membre.actif ? "Compte désactivé : il ne peut plus se connecter." : "Compte réactivé.");
 }
 
 export async function changerMotDePasse(formData: FormData): Promise<void> {

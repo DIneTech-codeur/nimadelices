@@ -1,13 +1,26 @@
-import { Banknote, ChefHat, KeyRound, MessageCircle, Smartphone, Store, Utensils } from "lucide-react";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { Banknote, ChefHat, KeyRound, MessageCircle, Smartphone, Store, Users, Utensils } from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PhotoUpload } from "@/components/admin/PhotoUpload";
 import { Message } from "@/components/ui/Message";
+import { db } from "@/db";
+import { utilisateurs } from "@/db/schema";
 import { exigerAdmin } from "@/lib/auth/acces";
 import { urlImage } from "@/lib/images";
 import { getReglages } from "@/lib/reglages";
 import { getBaseUrl } from "@/lib/url";
-import { changerCodeCuisine, changerCodeServeur, changerMotDePasse, majPaiements, majPresentation, majWhatsApp } from "../../actions";
+import {
+  basculerMembre,
+  changerCodeCuisine,
+  changerCodeMembre,
+  changerCodeServeur,
+  changerMotDePasse,
+  creerMembreEquipe,
+  majPaiements,
+  majPresentation,
+  majWhatsApp,
+} from "../../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Paramètres" };
@@ -17,7 +30,15 @@ type Props = { searchParams: Promise<{ ok?: string; erreur?: string }> };
 export default async function PageParametres({ searchParams }: Props) {
   const { ok, erreur } = await searchParams;
   const { restaurant } = await exigerAdmin();
-  const [reglages, base] = await Promise.all([getReglages(restaurant.id), getBaseUrl()]);
+  const [reglages, base, equipe] = await Promise.all([
+    getReglages(restaurant.id),
+    getBaseUrl(),
+    db
+      .select({ id: utilisateurs.id, role: utilisateurs.role, identifiant: utilisateurs.identifiant, actif: utilisateurs.actif })
+      .from(utilisateurs)
+      .where(and(eq(utilisateurs.restaurantId, restaurant.id), inArray(utilisateurs.role, ["cuisine", "serveur"])))
+      .orderBy(asc(utilisateurs.role), asc(utilisateurs.id)),
+  ]);
 
   return (
     <>
@@ -89,9 +110,75 @@ export default async function PageParametres({ searchParams }: Props) {
           </form>
         </Section>
 
-        <Section icone={<ChefHat size={20} />} titre="Accès cuisine">
+        <Section icone={<Users size={20} />} titre="Équipe : cuisiniers et serveurs" className="lg:col-span-2">
           <p className="text-sm text-encre-doux">
-            Sur la tablette de la cuisine, ouvrez <b className="break-all">{base}/cuisine</b> et entrez ce code.
+            Chaque personne a son prénom et son code. Elle se connecte sur <b className="break-all">{base}/cuisine</b> ou{" "}
+            <b className="break-all">{base}/serveur</b>. Un compte désactivé ne peut plus entrer, mais son historique reste.
+          </p>
+
+          <ul className="mt-4 space-y-3">
+            {equipe.map((m) => {
+              const commun = m.identifiant === m.role;
+              return (
+                <li key={m.id} className="rounded-xl border border-beige-fonce p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{commun ? "Code commun (sans prénom)" : nomAffiche(m.identifiant)}</span>
+                    <span className="rounded-full bg-foret-clair px-2.5 py-0.5 text-xs font-semibold text-foret">
+                      {m.role === "cuisine" ? "Cuisine" : "Serveur"}
+                    </span>
+                    {!m.actif && (
+                      <span className="rounded-full bg-rouge-clair px-2.5 py-0.5 text-xs font-semibold text-rouge">Désactivé</span>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-end gap-3">
+                    <form action={changerCodeMembre} className="flex flex-wrap items-end gap-2">
+                      <input type="hidden" name="id" value={m.id} />
+                      <label className="block">
+                        <span className="etiquette">Nouveau code</span>
+                        <input name="code" inputMode="numeric" pattern="\d{4,12}" minLength={4} maxLength={12} required className="champ w-36 text-center tracking-[0.3em]" placeholder="••••" />
+                      </label>
+                      <button type="submit" className="btn btn-secondaire btn-petit">
+                        Changer le code
+                      </button>
+                    </form>
+                    <form action={basculerMembre}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <button type="submit" className={`btn btn-petit ${m.actif ? "btn-danger" : "btn-primaire"}`}>
+                        {m.actif ? "Désactiver" : "Réactiver"}
+                      </button>
+                    </form>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <form action={creerMembreEquipe} className="mt-5 grid gap-3 rounded-xl bg-beige-clair p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+            <label className="block">
+              <span className="etiquette">Prénom</span>
+              <input name="prenom" required minLength={2} maxLength={30} autoComplete="off" className="champ" placeholder="ex : Awa" />
+            </label>
+            <label className="block">
+              <span className="etiquette">Poste</span>
+              <select name="role" required className="champ" defaultValue="cuisine">
+                <option value="cuisine">Cuisinier</option>
+                <option value="serveur">Serveur</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="etiquette">Code (4 à 12 chiffres)</span>
+              <input name="code" inputMode="numeric" pattern="\d{4,12}" minLength={4} maxLength={12} required autoComplete="off" className="champ text-center tracking-[0.3em]" placeholder="••••" />
+            </label>
+            <button type="submit" className="btn btn-primaire">
+              Ajouter
+            </button>
+          </form>
+        </Section>
+
+        <Section icone={<ChefHat size={20} />} titre="Accès cuisine (code commun)">
+          <p className="text-sm text-encre-doux">
+            Ancien accès partagé : sur la tablette, ouvrez <b className="break-all">{base}/cuisine</b>, laissez le prénom vide et entrez ce code.
+            Désactivez-le dans la liste ci-dessus quand chaque cuisinier a son compte.
           </p>
           <form action={changerCodeCuisine} className="mt-4 space-y-3">
             <label className="block">
@@ -104,9 +191,10 @@ export default async function PageParametres({ searchParams }: Props) {
           </form>
         </Section>
 
-        <Section icone={<Utensils size={20} />} titre="Accès serveur de salle">
+        <Section icone={<Utensils size={20} />} titre="Accès serveur de salle (code commun)">
           <p className="text-sm text-encre-doux">
-            Sur le téléphone ou la tablette du serveur, ouvrez <b className="break-all">{base}/serveur</b> et entrez ce code.
+            Ancien accès partagé : sur le téléphone ou la tablette, ouvrez <b className="break-all">{base}/serveur</b>, laissez le prénom vide
+            et entrez ce code. Désactivez-le dans la liste ci-dessus quand chaque serveur a son compte.
           </p>
           <form action={changerCodeServeur} className="mt-4 space-y-3">
             <label className="block">
@@ -156,6 +244,11 @@ export default async function PageParametres({ searchParams }: Props) {
       </div>
     </>
   );
+}
+
+/** « awa k » devient « Awa K » (les identifiants sont stockés en minuscules). */
+function nomAffiche(identifiant: string): string {
+  return identifiant.replace(/(^|[ '-])(\p{L})/gu, (_m, sep: string, lettre: string) => sep + lettre.toUpperCase());
 }
 
 function Section({ icone, titre, children, className = "" }: { icone: ReactNode; titre: string; children: ReactNode; className?: string }) {
